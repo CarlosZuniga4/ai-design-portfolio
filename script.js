@@ -24,6 +24,50 @@
     return Math.min(Math.max(value, minimum), maximum);
   }
 
+  function facesOverlap(x, y, bounds, size) {
+    const minimumDistance = size * 1.12 + 6;
+
+    return faces.some((face) => {
+      const horizontalDistance = (face.x - x) * bounds.width;
+      const verticalDistance = (face.y - y) * bounds.height;
+      return Math.hypot(horizontalDistance, verticalDistance) < minimumDistance;
+    });
+  }
+
+  function findOpenPosition(clientX, clientY, bounds, size) {
+    const halfX = size / (2 * bounds.width);
+    const halfY = size / (2 * bounds.height);
+    const desiredX = clamp((clientX - bounds.left) / bounds.width, halfX, 1 - halfX);
+    const desiredY = clamp((clientY - bounds.top) / bounds.height, halfY, 1 - halfY);
+
+    if (!facesOverlap(desiredX, desiredY, bounds, size)) {
+      return { x: desiredX, y: desiredY };
+    }
+
+    const step = size * 1.18 + 8;
+    for (let ring = 1; ring <= 8; ring += 1) {
+      const points = Math.max(12, ring * 10);
+
+      for (let point = 0; point < points; point += 1) {
+        const angle = (point / points) * Math.PI * 2;
+        const x = clamp(
+          desiredX + (Math.cos(angle) * step * ring) / bounds.width,
+          halfX,
+          1 - halfX,
+        );
+        const y = clamp(
+          desiredY + (Math.sin(angle) * step * ring) / bounds.height,
+          halfY,
+          1 - halfY,
+        );
+
+        if (!facesOverlap(x, y, bounds, size)) return { x, y };
+      }
+    }
+
+    return null;
+  }
+
   function draw() {
     if (!spriteSheet.complete || !spriteSheet.naturalWidth) return;
 
@@ -69,26 +113,30 @@
   function addFace(clientX, clientY) {
     const bounds = canvas.getBoundingClientRect();
     const size = faceSize();
-    const halfX = size / (2 * bounds.width);
-    const halfY = size / (2 * bounds.height);
+    const position = findOpenPosition(clientX, clientY, bounds, size);
 
-    faces.push({
-      x: clamp((clientX - bounds.left) / bounds.width, halfX, 1 - halfX),
-      y: clamp((clientY - bounds.top) / bounds.height, halfY, 1 - halfY),
-      sprite: randomFace(),
-    });
+    if (!position) return;
+
+    faces.push({ ...position, sprite: randomFace() });
 
     if (faces.length > maximumFaces) faces.shift();
     draw();
   }
 
   function addInitialFaces() {
+    const bounds = canvas.getBoundingClientRect();
+    const size = faceSize();
+
     for (let index = 0; index < 3; index += 1) {
-      faces.push({
-        x: 0.12 + Math.random() * 0.76,
-        y: 0.16 + Math.random() * 0.68,
-        sprite: randomFace(),
-      });
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const x = 0.12 + Math.random() * 0.76;
+        const y = 0.16 + Math.random() * 0.68;
+
+        if (!facesOverlap(x, y, bounds, size)) {
+          faces.push({ x, y, sprite: randomFace() });
+          break;
+        }
+      }
     }
   }
 
