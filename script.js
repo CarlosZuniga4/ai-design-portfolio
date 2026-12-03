@@ -3,21 +3,28 @@
   if (!canvas) return;
 
   const context = canvas.getContext("2d");
-  const spriteSheet = new Image();
-  const columns = 6;
-  const rows = 3;
+  const spriteSources = [
+    "assets/personal-face-sprites-1.png",
+    "assets/personal-face-sprites-2.png",
+    "assets/personal-face-sprites-3.png",
+    "assets/personal-face-sprites-4.png",
+  ];
+  const spriteSheets = spriteSources.map(() => new Image());
+  const columns = 2;
+  const rows = 2;
+  const facesPerSheet = columns * rows;
+  const totalFaces = spriteSheets.length * facesPerSheet;
   const maximumFaces = 20;
   const faces = [];
-
-  spriteSheet.src = "assets/cartoon-faces.png";
+  let initialized = false;
 
   function randomFace() {
-    return Math.floor(Math.random() * columns * rows);
+    return Math.floor(Math.random() * totalFaces);
   }
 
   function faceSize() {
     const cssWidth = canvas.getBoundingClientRect().width;
-    return Math.max(40, cssWidth * 0.05);
+    return clamp(cssWidth * 0.075, 64, 104);
   }
 
   function clamp(value, minimum, maximum) {
@@ -69,7 +76,7 @@
   }
 
   function draw() {
-    if (!spriteSheet.complete || !spriteSheet.naturalWidth) return;
+    if (!spriteSheets.every((sheet) => sheet.complete && sheet.naturalWidth)) return;
 
     const bounds = canvas.getBoundingClientRect();
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -86,18 +93,20 @@
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
 
-    const spriteWidth = spriteSheet.naturalWidth / columns;
-    const spriteHeight = spriteSheet.naturalHeight / rows;
     const size = faceSize();
 
     for (const face of faces) {
-      const sourceX = (face.sprite % columns) * spriteWidth;
-      const sourceY = Math.floor(face.sprite / columns) * spriteHeight;
+      const sheet = spriteSheets[Math.floor(face.sprite / facesPerSheet)];
+      const cell = face.sprite % facesPerSheet;
+      const spriteWidth = sheet.naturalWidth / columns;
+      const spriteHeight = sheet.naturalHeight / rows;
+      const sourceX = (cell % columns) * spriteWidth;
+      const sourceY = Math.floor(cell / columns) * spriteHeight;
       const x = clamp(face.x * bounds.width - size / 2, 0, bounds.width - size);
       const y = clamp(face.y * bounds.height - size / 2, 0, bounds.height - size);
 
       context.drawImage(
-        spriteSheet,
+        sheet,
         sourceX,
         sourceY,
         spriteWidth,
@@ -147,8 +156,15 @@
   const resizeObserver = new ResizeObserver(draw);
   resizeObserver.observe(canvas);
 
-  spriteSheet.addEventListener("load", () => {
+  function initializeFaces() {
+    if (initialized || !spriteSheets.every((sheet) => sheet.complete && sheet.naturalWidth)) return;
+    initialized = true;
     addInitialFaces();
     draw();
+  }
+
+  spriteSheets.forEach((sheet, index) => {
+    sheet.addEventListener("load", initializeFaces);
+    sheet.src = spriteSources[index];
   });
 })();
